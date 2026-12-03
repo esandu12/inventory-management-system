@@ -13,6 +13,9 @@ services:
       - ./database/inventory_management.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
 
   backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
     image: inventory-backend:latest
     container_name: inventory-backend
     restart: unless-stopped
@@ -30,6 +33,9 @@ services:
       - mysql
 
   frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
     image: inventory-frontend:latest
     container_name: inventory-frontend
     restart: unless-stopped
