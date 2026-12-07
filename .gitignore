@@ -3,3 +3,10 @@ node_modules/
 dist/
 build/
 *.log
+# Terraform / Ansible
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/tfplan
+ansible/inventory.ini
+*.pem

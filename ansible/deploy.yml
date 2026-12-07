@@ -1,0 +1,148 @@
+---
+- name: Deploy Inventory Management System
+  hosts: app
+  become: true
+  gather_facts: false
+
+  vars:
+    app_dir: /opt/inventory
+    dockerhub_user: "{{ lookup('env', 'DOCKERHUB_USER') }}"
+    image_tag: "{{ lookup('env', 'IMAGE_TAG') | default('latest', true) }}"
+    db_password: "{{ lookup('env', 'DB_PASSWORD') }}"
+    jwt_secret: "{{ lookup('env', 'JWT_SECRET') }}"
+    db_name: inventory_management
+
+  tasks:
+    - name: Check required variables are set
+      ansible.builtin.assert:
+        that:
+          - dockerhub_user | length > 0
+          - db_password | length > 0
+          - jwt_secret | length > 0
+        fail_msg: "Export DOCKERHUB_USER, DB_PASSWORD and JWT_SECRET first"
+      no_log: true
+
+    - name: Wait for SSH
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+
+    - name: Gather facts
+      ansible.builtin.setup:
+
+    - name: Wait for cloud-init to finish
+      ansible.builtin.command: cloud-init status --wait
+      changed_when: false
+      failed_when: false
+
+    - name: Check for swap file
+      ansible.builtin.stat:
+        path: /swapfile
+      register: swapfile
+
+    - name: Create and enable 2G swap
+      ansible.builtin.shell: |
+        fallocate -l 2G /swapfile
+        chmod 600 /swapfile
+        mkswap /swapfile
+        swapon /swapfile
+        echo '/swapfile none swap sw 0 0' >> /etc/fstab
+      when: not swapfile.stat.exists
+
+    - name: Install Docker and Compose
+      ansible.builtin.apt:
+        name:
+          - docker.io
+          - docker-compose-v2
+          - curl
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Start and enable Docker
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Add ubuntu user to docker group
+      ansible.builtin.user:
+        name: ubuntu
+        groups: docker
+        append: true
+
+    - name: Create app directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: ubuntu
+        group: ubuntu
+        mode: "0755"
+      loop:
+        - "{{ app_dir }}"
+        - "{{ app_dir }}/database"
+
+    - name: Copy production Compose file
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../docker-compose.prod.yml"
+        dest: "{{ app_dir }}/docker-compose.yml"
+        owner: ubuntu
+        group: ubuntu
+        mode: "0644"
+
+    - name: Copy database init script
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../database/inventory_management.sql"
+        dest: "{{ app_dir }}/database/inventory_management.sql"
+        owner: ubuntu
+        group: ubuntu
+        mode: "0644"
+
+    - name: Write .env file
+      ansible.builtin.copy:
+        dest: "{{ app_dir }}/.env"
+        owner: ubuntu
+        group: ubuntu
+        mode: "0600"
+        content: |
+          DOCKERHUB_USER={{ dockerhub_user }}
+          IMAGE_TAG={{ image_tag }}
+          DB_NAME={{ db_name }}
+          DB_PASSWORD={{ db_password }}
+          JWT_SECRET={{ jwt_secret }}
+      no_log: true
+
+    - name: Pull images from Docker Hub
+      ansible.builtin.command: docker compose pull
+      args:
+        chdir: "{{ app_dir }}"
+      changed_when: true
+
+    - name: Start the stack
+      ansible.builtin.command: docker compose up -d --remove-orphans
+      args:
+        chdir: "{{ app_dir }}"
+      changed_when: true
+
+    - name: Wait for app and database
+      ansible.builtin.uri:
+        url: http://localhost:8080/api/test-db
+        return_content: true
+      register: dbtest
+      until: dbtest.status == 200 and 'Database connected successfully' in dbtest.content
+      retries: 40
+      delay: 10
+
+    - name: Show result
+      ansible.builtin.debug:
+        msg: "{{ dbtest.content }}"
+
+    - name: Get container status
+      ansible.builtin.command: docker compose ps
+      args:
+        chdir: "{{ app_dir }}"
+      register: ps
+      changed_when: false
+
+    - name: Show container status
+      ansible.builtin.debug:
+        var: ps.stdout_lines
