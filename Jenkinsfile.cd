@@ -90,7 +90,9 @@ pipeline {
                     dir('terraform') {
                         sh '''
                             export AWS_REGION="$AWS_REGION"
-                            export TF_VAR_public_key="$(ssh-keygen -y -f "$SSH_KEY")"
+                            KEYFILE="$WORKSPACE/.ec2_key"; cat "$SSH_KEY" > "$KEYFILE"; echo >> "$KEYFILE"; chmod 600 "$KEYFILE"
+                            export TF_VAR_public_key="$(ssh-keygen -y -f "$KEYFILE")"
+                            test -n "$TF_VAR_public_key"
 
                             aws sts get-caller-identity --region "$AWS_REGION"
 
@@ -121,12 +123,12 @@ pipeline {
                                  string(credentialsId: 'jwt-secret', variable: 'JWT_SECRET')]) {
                     sh '''
                         IP=$(cat public_ip.txt)
-                        echo "Deploying to $IP"
+                        echo "Deploying to $IP"; KEYFILE="$WORKSPACE/.ec2_key"; cat "$SSH_KEY" > "$KEYFILE"; echo >> "$KEYFILE"; chmod 600 "$KEYFILE"
                         printf "[app]\\n%s ansible_user=ubuntu\\n" "$IP" > ansible/inventory.ini
 
                         ansible-playbook \
                             -i ansible/inventory.ini \
-                            --private-key "$SSH_KEY" \
+                            --private-key "$KEYFILE" \
                             ansible/deploy.yml
                     '''
                 }
@@ -161,7 +163,9 @@ pipeline {
                     dir('terraform') {
                         sh '''
                             export AWS_REGION="$AWS_REGION"
-                            export TF_VAR_public_key="$(ssh-keygen -y -f "$SSH_KEY")"
+                            KEYFILE="$WORKSPACE/.ec2_key"; cat "$SSH_KEY" > "$KEYFILE"; echo >> "$KEYFILE"; chmod 600 "$KEYFILE"
+                            export TF_VAR_public_key="$(ssh-keygen -y -f "$KEYFILE")"
+                            test -n "$TF_VAR_public_key"
                             terraform init -input=false
                             terraform destroy -input=false -auto-approve \
                                 -var "aws_region=$AWS_REGION" \
@@ -189,7 +193,7 @@ pipeline {
             echo 'FAILURE: Check the Jenkins Console Output.'
         }
         always {
-            sh 'docker logout || true'
+            sh 'docker logout || true; rm -f .ec2_key'
             archiveArtifacts artifacts: 'public_ip.txt', allowEmptyArchive: true
         }
     }
