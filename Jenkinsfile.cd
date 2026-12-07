@@ -65,7 +65,7 @@ pipeline {
         stage('Push to Docker Hub') {
             when { expression { params.ACTION == 'deploy' } }
             steps {
-                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials-global',
                                                   usernameVariable: 'DOCKERHUB_USER',
                                                   passwordVariable: 'DOCKERHUB_TOKEN')]) {
                     sh '''
@@ -85,7 +85,7 @@ pipeline {
         stage('Terraform Provision') {
             when { expression { params.ACTION == 'deploy' } }
             steps {
-                withCredentials([file(credentialsId: 'aws-credentials', variable: 'AWS_SHARED_CREDENTIALS_FILE'),
+                withCredentials([usernamePassword(credentialsId: 'aws-credentials', usernameVariable: 'AWS_ACCESS_KEY_ID', passwordVariable: 'AWS_SECRET_ACCESS_KEY'),
                                  sshUserPrivateKey(credentialsId: 'ec2-ssh-key', keyFileVariable: 'SSH_KEY')]) {
                     dir('terraform') {
                         sh '''
@@ -114,7 +114,7 @@ pipeline {
             when { expression { params.ACTION == 'deploy' } }
             steps {
                 withCredentials([sshUserPrivateKey(credentialsId: 'ec2-ssh-key', keyFileVariable: 'SSH_KEY'),
-                                 usernamePassword(credentialsId: 'dockerhub-creds',
+                                 usernamePassword(credentialsId: 'dockerhub-credentials-global',
                                                   usernameVariable: 'DOCKERHUB_USER',
                                                   passwordVariable: 'DOCKERHUB_TOKEN'),
                                  string(credentialsId: 'db-password', variable: 'DB_PASSWORD'),
@@ -156,7 +156,7 @@ pipeline {
         stage('Terraform Destroy') {
             when { expression { params.ACTION == 'destroy' } }
             steps {
-                withCredentials([file(credentialsId: 'aws-credentials', variable: 'AWS_SHARED_CREDENTIALS_FILE'),
+                withCredentials([usernamePassword(credentialsId: 'aws-credentials', usernameVariable: 'AWS_ACCESS_KEY_ID', passwordVariable: 'AWS_SECRET_ACCESS_KEY'),
                                  sshUserPrivateKey(credentialsId: 'ec2-ssh-key', keyFileVariable: 'SSH_KEY')]) {
                     dir('terraform') {
                         sh '''
