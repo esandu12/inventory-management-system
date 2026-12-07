@@ -1,0 +1,196 @@
+// CD pipeline: Docker Hub publishing -> Terraform (AWS EC2) -> Ansible deployment -> smoke test
+// Jenkins credentials required:
+//   dockerhub-creds  Username with password  (Docker Hub username + access token)
+//   aws-credentials  Secret file             (AWS credentials file with [default] profile)
+//   ec2-ssh-key      SSH Username with private key (username: ubuntu)
+//   db-password      Secret text
+//   jwt-secret       Secret text
+
+pipeline {
+    agent {
+        label 'rootless-docker'
+    }
+
+    parameters {
+        choice(name: 'ACTION', choices: ['deploy', 'destroy'],
+               description: 'deploy = build, push, provision and deploy. destroy = delete the AWS resources.')
+        string(name: 'AWS_REGION', defaultValue: 'ap-southeast-2', description: 'AWS region')
+        string(name: 'INSTANCE_TYPE', defaultValue: 't3.small', description: 'EC2 instance type')
+        string(name: 'SSH_CIDR', defaultValue: '0.0.0.0/0', description: 'Who may SSH to the server')
+    }
+
+    options {
+        timestamps()
+        timeout(time: 40, unit: 'MINUTES')
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        IMAGE_TAG = "cd-${env.BUILD_NUMBER}"
+        TF_IN_AUTOMATION = 'true'
+        ANSIBLE_HOST_KEY_CHECKING = 'False'
+        ANSIBLE_FORCE_COLOR = 'false'
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                checkout scm
+                sh 'git log -1 --oneline'
+            }
+        }
+
+        stage('Check Tools') {
+            steps {
+                sh '''
+                    docker --version
+                    terraform -version
+                    ansible --version | head -1
+                    aws --version
+                '''
+            }
+        }
+
+        stage('Build Images') {
+            when { expression { params.ACTION == 'deploy' } }
+            steps {
+                sh '''
+                    docker build -t inventory-backend:${IMAGE_TAG} ./backend
+                    docker build -t inventory-frontend:${IMAGE_TAG} ./frontend
+                '''
+            }
+        }
+
+        stage('Push to Docker Hub') {
+            when { expression { params.ACTION == 'deploy' } }
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
+                                                  usernameVariable: 'DOCKERHUB_USER',
+                                                  passwordVariable: 'DOCKERHUB_TOKEN')]) {
+                    sh '''
+                        echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USER" --password-stdin
+
+                        for svc in backend frontend; do
+                            docker tag inventory-$svc:${IMAGE_TAG} $DOCKERHUB_USER/inventory-$svc:${IMAGE_TAG}
+                            docker tag inventory-$svc:${IMAGE_TAG} $DOCKERHUB_USER/inventory-$svc:latest
+                            docker push $DOCKERHUB_USER/inventory-$svc:${IMAGE_TAG}
+                            docker push $DOCKERHUB_USER/inventory-$svc:latest
+                        done
+                    '''
+                }
+            }
+        }
+
+        stage('Terraform Provision') {
+            when { expression { params.ACTION == 'deploy' } }
+            steps {
+                withCredentials([file(credentialsId: 'aws-credentials', variable: 'AWS_SHARED_CREDENTIALS_FILE'),
+                                 sshUserPrivateKey(credentialsId: 'ec2-ssh-key', keyFileVariable: 'SSH_KEY')]) {
+                    dir('terraform') {
+                        sh '''
+                            export AWS_REGION="$AWS_REGION"
+                            export TF_VAR_public_key="$(ssh-keygen -y -f "$SSH_KEY")"
+
+                            aws sts get-caller-identity --region "$AWS_REGION"
+
+                            terraform init -input=false
+                            terraform validate
+                            terraform plan -input=false -out=tfplan \
+                                -var "aws_region=$AWS_REGION" \
+                                -var "instance_type=$INSTANCE_TYPE" \
+                                -var "ssh_cidr=$SSH_CIDR"
+                            terraform apply -input=false -auto-approve tfplan
+
+                            terraform output
+                            terraform output -raw public_ip > ../public_ip.txt
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Ansible Deploy') {
+            when { expression { params.ACTION == 'deploy' } }
+            steps {
+                withCredentials([sshUserPrivateKey(credentialsId: 'ec2-ssh-key', keyFileVariable: 'SSH_KEY'),
+                                 usernamePassword(credentialsId: 'dockerhub-creds',
+                                                  usernameVariable: 'DOCKERHUB_USER',
+                                                  passwordVariable: 'DOCKERHUB_TOKEN'),
+                                 string(credentialsId: 'db-password', variable: 'DB_PASSWORD'),
+                                 string(credentialsId: 'jwt-secret', variable: 'JWT_SECRET')]) {
+                    sh '''
+                        IP=$(cat public_ip.txt)
+                        echo "Deploying to $IP"
+                        printf "[app]\\n%s ansible_user=ubuntu\\n" "$IP" > ansible/inventory.ini
+
+                        ansible-playbook \
+                            -i ansible/inventory.ini \
+                            --private-key "$SSH_KEY" \
+                            ansible/deploy.yml
+                    '''
+                }
+            }
+        }
+
+        stage('Smoke Test') {
+            when { expression { params.ACTION == 'deploy' } }
+            steps {
+                sh '''
+                    IP=$(cat public_ip.txt)
+                    for i in $(seq 1 30); do
+                        if curl -fsS "http://$IP:8080/api/test-db" | grep -q "Database connected successfully"; then
+                            echo "Public smoke test passed: http://$IP:8080"
+                            curl -fsS "http://$IP:8080/api/test-db"; echo
+                            exit 0
+                        fi
+                        echo "Waiting for http://$IP:8080 ... attempt $i/30"
+                        sleep 10
+                    done
+                    echo "ERROR: public smoke test failed"
+                    exit 1
+                '''
+            }
+        }
+
+        stage('Terraform Destroy') {
+            when { expression { params.ACTION == 'destroy' } }
+            steps {
+                withCredentials([file(credentialsId: 'aws-credentials', variable: 'AWS_SHARED_CREDENTIALS_FILE'),
+                                 sshUserPrivateKey(credentialsId: 'ec2-ssh-key', keyFileVariable: 'SSH_KEY')]) {
+                    dir('terraform') {
+                        sh '''
+                            export AWS_REGION="$AWS_REGION"
+                            export TF_VAR_public_key="$(ssh-keygen -y -f "$SSH_KEY")"
+                            terraform init -input=false
+                            terraform destroy -input=false -auto-approve \
+                                -var "aws_region=$AWS_REGION" \
+                                -var "instance_type=$INSTANCE_TYPE" \
+                                -var "ssh_cidr=$SSH_CIDR"
+                        '''
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            script {
+                if (params.ACTION == 'deploy') {
+                    def ip = readFile('public_ip.txt').trim()
+                    echo "SUCCESS: CD pipeline passed. Application: http://${ip}:8080"
+                } else {
+                    echo 'SUCCESS: AWS resources destroyed.'
+                }
+            }
+        }
+        failure {
+            echo 'FAILURE: Check the Jenkins Console Output.'
+        }
+        always {
+            sh 'docker logout || true'
+            archiveArtifacts artifacts: 'public_ip.txt', allowEmptyArchive: true
+        }
+    }
+}

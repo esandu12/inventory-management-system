@@ -10,3 +10,4 @@ terraform/*.tfstate.*
 terraform/tfplan
 ansible/inventory.ini
 *.pem
+public_ip.txt
