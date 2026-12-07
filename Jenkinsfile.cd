@@ -86,7 +86,7 @@ pipeline {
             when { expression { params.ACTION == 'deploy' } }
             steps {
                 withCredentials([usernamePassword(credentialsId: 'aws-credentials', usernameVariable: 'AWS_ACCESS_KEY_ID', passwordVariable: 'AWS_SECRET_ACCESS_KEY'),
-                                 sshUserPrivateKey(credentialsId: 'ec2-ssh-key', keyFileVariable: 'SSH_KEY')]) {
+                                 file(credentialsId: 'ec2-ssh-key-file', variable: 'SSH_KEY')]) {
                     dir('terraform') {
                         sh '''
                             export AWS_REGION="$AWS_REGION"
@@ -115,7 +115,7 @@ pipeline {
         stage('Ansible Deploy') {
             when { expression { params.ACTION == 'deploy' } }
             steps {
-                withCredentials([sshUserPrivateKey(credentialsId: 'ec2-ssh-key', keyFileVariable: 'SSH_KEY'),
+                withCredentials([file(credentialsId: 'ec2-ssh-key-file', variable: 'SSH_KEY'),
                                  usernamePassword(credentialsId: 'dockerhub-credentials-global',
                                                   usernameVariable: 'DOCKERHUB_USER',
                                                   passwordVariable: 'DOCKERHUB_TOKEN'),
@@ -159,7 +159,7 @@ pipeline {
             when { expression { params.ACTION == 'destroy' } }
             steps {
                 withCredentials([usernamePassword(credentialsId: 'aws-credentials', usernameVariable: 'AWS_ACCESS_KEY_ID', passwordVariable: 'AWS_SECRET_ACCESS_KEY'),
-                                 sshUserPrivateKey(credentialsId: 'ec2-ssh-key', keyFileVariable: 'SSH_KEY')]) {
+                                 file(credentialsId: 'ec2-ssh-key-file', variable: 'SSH_KEY')]) {
                     dir('terraform') {
                         sh '''
                             export AWS_REGION="$AWS_REGION"
