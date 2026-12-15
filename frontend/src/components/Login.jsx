@@ -1,4 +1,6 @@
 import { useState } from "react";
+import AuthShell from "./AuthShell";
+import PasswordInput from "./PasswordInput";
 import { login, errorMessage } from "../services/api";
 
 function Login({ onLogin, onGoToRegister }) {
@@ -25,41 +27,51 @@ function Login({ onLogin, onGoToRegister }) {
     };
 
     return (
-        <div className="auth-page">
-            <div className="auth-card">
-                <h1 className="auth-title">Inventory Management System</h1>
-                <h2>Sign in</h2>
-                <p className="muted">Use your Admin or Staff account.</p>
-
-                {error && <div className="alert alert-error">{error}</div>}
-
-                <form onSubmit={handleSubmit}>
-                    <label>
-                        Email
-                        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-                    </label>
-                    <label>
-                        Password
-                        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-                    </label>
-                    <button type="submit" className="btn btn-primary btn-block" disabled={loading}>
-                        {loading ? "Signing in..." : "Sign in"}
-                    </button>
-                </form>
-
-                <ul className="role-info">
-                    <li><span className="badge badge-admin">Admin</span> Add, edit and delete products</li>
-                    <li><span className="badge badge-staff">Staff</span> View products and stock levels</li>
-                </ul>
-
-                <p className="switch-auth">
-                    No account yet?{" "}
+        <AuthShell
+            title="Sign in"
+            subtitle="Enter your email and password to access your account."
+            footer={
+                <>
+                    Don't have an account?{" "}
                     <button type="button" className="link-button" onClick={onGoToRegister}>
                         Create an account
                     </button>
-                </p>
-            </div>
-        </div>
+                </>
+            }
+        >
+            {error && <div className="alert alert-error">{error}</div>}
+
+            <form onSubmit={handleSubmit}>
+                <label>
+                    Email address
+                    <input
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="name@company.com"
+                        autoComplete="email"
+                        required
+                    />
+                </label>
+
+                <label>
+                    Password
+                    <PasswordInput
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        autoComplete="current-password"
+                    />
+                </label>
+
+                <button type="submit" className="btn btn-primary btn-block btn-large" disabled={loading}>
+                    {loading ? "Signing in..." : "Sign in"}
+                </button>
+            </form>
+
+            <p className="auth-note">
+                Admins and staff use the same sign-in page. Your access is set by your account type.
+            </p>
+        </AuthShell>
     );
 }
 
