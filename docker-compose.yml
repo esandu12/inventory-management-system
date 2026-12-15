@@ -1,6 +1,9 @@
 services:
   mysql:
-    image: mysql:8.0
+    build:
+      context: ./database
+      dockerfile: Dockerfile
+    image: inventory-database:latest
     container_name: inventory-mysql
     restart: unless-stopped
     environment:
@@ -10,7 +13,6 @@ services:
       - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./database/inventory_management.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
 
   backend:
     build:

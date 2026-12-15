@@ -67,6 +67,17 @@ pipeline {
             }
         }
 
+        stage('Build Database Docker Image') {
+            steps {
+                sh '''
+                    docker build \
+                    -t inventory-database:ci-${BUILD_NUMBER} \
+                    -t inventory-database:latest \
+                    ./database
+                '''
+            }
+        }
+
         stage('Deploy with Docker Compose') {
             steps {
                 sh '''
