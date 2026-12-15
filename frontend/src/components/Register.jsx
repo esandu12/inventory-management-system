@@ -1,146 +1,89 @@
 import { useState } from "react";
-import axios from "axios";
+import { register, login, errorMessage } from "../services/api";
 
 function Register({ onRegistered, onGoToLogin }) {
+    const [role, setRole] = useState("staff");
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
-
+    const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
 
     const handleSubmit = async (event) => {
         event.preventDefault();
-
+        setError("");
         setLoading(true);
 
         try {
-            // Create account
-            await axios.post(
-                "/api/auth/register",
-                {
-                    name,
-                    email,
-                    password,
-                    role: "staff"
-                }
-            );
-
-            alert("Account created successfully!");
-
-            // Automatically log in after registration
-            const loginResponse = await axios.post(
-                "/api/auth/login",
-                {
-                    email,
-                    password
-                }
-            );
-
-            const {
-                token,
-                user
-            } = loginResponse.data;
-
-            // Store login information
-            localStorage.setItem(
-                "token",
-                token
-            );
-
-            localStorage.setItem(
-                "user",
-                JSON.stringify(user)
-            );
-
-            // Go to dashboard
+            await register(name, email, password, role);
+            const { token, user } = await login(email, password);
+            localStorage.setItem("token", token);
+            localStorage.setItem("user", JSON.stringify(user));
             onRegistered(user);
-
-        } catch (error) {
-            console.error(
-                "Registration error:",
-                error
-            );
-
-            alert(
-                error.response?.data?.message ||
-                "Registration failed"
-            );
+        } catch (err) {
+            setError(errorMessage(err, "Registration failed"));
         } finally {
             setLoading(false);
         }
     };
 
     return (
-        <div className="login-page">
+        <div className="auth-page">
+            <div className="auth-card">
+                <h1 className="auth-title">Inventory Management System</h1>
+                <h2>Create account</h2>
+                <p className="muted">You will be signed in straight away.</p>
 
-            <div className="login-card">
-
-                <h1>
-                    Inventory Management System
-                </h1>
-
-                <h2>
-                    Create Account
-                </h2>
+                {error && <div className="alert alert-error">{error}</div>}
 
                 <form onSubmit={handleSubmit}>
+                    <span className="field-label">Account type</span>
+                    <div className="toggle">
+                        <button
+                            type="button"
+                            className={role === "staff" ? "active staff" : ""}
+                            onClick={() => setRole("staff")}
+                        >
+                            Staff member
+                        </button>
+                        <button
+                            type="button"
+                            className={role === "admin" ? "active admin" : ""}
+                            onClick={() => setRole("admin")}
+                        >
+                            Admin
+                        </button>
+                    </div>
 
-                    <input
-                        type="text"
-                        placeholder="Full Name"
-                        value={name}
-                        onChange={(event) =>
-                            setName(event.target.value)
-                        }
-                        required
-                    />
-
-                    <input
-                        type="email"
-                        placeholder="Email"
-                        value={email}
-                        onChange={(event) =>
-                            setEmail(event.target.value)
-                        }
-                        required
-                    />
-
-                    <input
-                        type="password"
-                        placeholder="Password"
-                        value={password}
-                        onChange={(event) =>
-                            setPassword(event.target.value)
-                        }
-                        required
-                        minLength="6"
-                    />
-
-                    <button
-                        type="submit"
-                        disabled={loading}
-                    >
-                        {loading
-                            ? "Creating Account..."
-                            : "Sign Up"}
+                    <label>
+                        Full name
+                        <input type="text" value={name} onChange={(e) => setName(e.target.value)} required />
+                    </label>
+                    <label>
+                        Email
+                        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                    </label>
+                    <label>
+                        Password
+                        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength="6" />
+                    </label>
+                    <button type="submit" className="btn btn-primary btn-block" disabled={loading}>
+                        {loading ? "Creating account..." : `Create ${role === "admin" ? "Admin" : "Staff"} account`}
                     </button>
-
                 </form>
 
+                <ul className="role-info">
+                    <li><span className="badge badge-admin">Admin</span> Add, edit and delete products</li>
+                    <li><span className="badge badge-staff">Staff</span> View products and stock levels</li>
+                </ul>
+
                 <p className="switch-auth">
-                    Already have an account?
+                    Already have an account?{" "}
+                    <button type="button" className="link-button" onClick={onGoToLogin}>
+                        Sign in
+                    </button>
                 </p>
-
-                <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={onGoToLogin}
-                >
-                    Sign In
-                </button>
-
             </div>
-
         </div>
     );
 }

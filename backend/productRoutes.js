@@ -1,7 +1,11 @@
 const express = require("express");
 const db = require("./config/db");
+const { authenticate, requireRole } = require("./middleware/auth");
 
 const router = express.Router();
+
+// Everyone must be signed in; only Admins can add, edit or delete products
+router.use(authenticate);
 
 // GET all products
 router.get("/", async (req, res) => {
@@ -51,7 +55,7 @@ router.get("/:id", async (req, res) => {
 
 
 // POST - Add product
-router.post("/", async (req, res) => {
+router.post("/", requireRole("admin"), async (req, res) => {
     try {
         const {
             name,
@@ -98,7 +102,7 @@ router.post("/", async (req, res) => {
 
 
 // PUT - Update product
-router.put("/:id", async (req, res) => {
+router.put("/:id", requireRole("admin"), async (req, res) => {
     try {
         const { id } = req.params;
 
@@ -158,7 +162,7 @@ router.put("/:id", async (req, res) => {
 
 
 // DELETE - Delete product
-router.delete("/:id", async (req, res) => {
+router.delete("/:id", requireRole("admin"), async (req, res) => {
     try {
         const { id } = req.params;
 

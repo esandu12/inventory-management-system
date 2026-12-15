@@ -1,258 +1,66 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import Login from "./components/Login";
 import Register from "./components/Register";
+import Layout from "./components/Layout";
 
-import ProductForm from "./components/ProductForm";
-import ProductTable from "./components/ProductTable";
+import Dashboard from "./pages/Dashboard";
+import Products from "./pages/Products";
 
-import {
-    getProducts,
-    deleteProduct
-} from "./services/api";
+function readSavedUser() {
+    const savedUser = localStorage.getItem("user");
+    const token = localStorage.getItem("token");
+    if (!savedUser || !token) {
+        return null;
+    }
+    try {
+        return JSON.parse(savedUser);
+    } catch {
+        return null;
+    }
+}
 
 function App() {
+    const [user, setUser] = useState(readSavedUser);
+    const [authPage, setAuthPage] = useState("login");
+    const [page, setPage] = useState("dashboard");
 
-    const [user, setUser] = useState(null);
-
-    const [authPage, setAuthPage] = useState("register");
-
-    const [products, setProducts] = useState([]);
-
-    const [loading, setLoading] = useState(true);
-
-
-    // ===============================
-    // Check existing login
-    // ===============================
-
-    useEffect(() => {
-
-        const savedUser =
-            localStorage.getItem("user");
-
-        const token =
-            localStorage.getItem("token");
-
-        if (savedUser && token) {
-
-            setUser(
-                JSON.parse(savedUser)
-            );
-
-        }
-
-    }, []);
-
-
-    // ===============================
-    // Load products
-    // ===============================
-
-    const loadProducts = async () => {
-
-        try {
-
-            const data =
-                await getProducts();
-
-            setProducts(data);
-
-        } catch (error) {
-
-            console.error(
-                "Error loading products:",
-                error
-            );
-
-        } finally {
-
-            setLoading(false);
-
-        }
-    };
-
-
-    useEffect(() => {
-
-        if (user) {
-
-            loadProducts();
-
-        }
-
-    }, [user]);
-
-
-    // ===============================
-    // Successful registration/login
-    // ===============================
-
-    const handleAuthentication = (loggedInUser) => {
-
+    const handleLogin = (loggedInUser) => {
         setUser(loggedInUser);
-
+        setPage("dashboard");
     };
-
-
-    // ===============================
-    // Logout
-    // ===============================
 
     const handleLogout = () => {
-
         localStorage.removeItem("token");
-
         localStorage.removeItem("user");
-
         setUser(null);
-
         setAuthPage("login");
-
     };
 
-
-    // ===============================
-    // Delete product
-    // ===============================
-
-    const handleDelete = async (id) => {
-
-        const confirmed =
-            window.confirm(
-                "Are you sure you want to delete this product?"
-            );
-
-        if (!confirmed) {
-
-            return;
-
-        }
-
-        try {
-
-            await deleteProduct(id);
-
-            loadProducts();
-
-        } catch (error) {
-
-            console.error(
-                "Error deleting product:",
-                error
-            );
-
-            alert(
-                "Failed to delete product"
-            );
-
-        }
-
-    };
-
-
-    // ===============================
-    // Authentication pages
-    // ===============================
-
+    // ---------- Not signed in ----------
     if (!user) {
-
-        if (authPage === "register") {
-
-            return (
-                <Register
-                    onRegistered={
-                        handleAuthentication
-                    }
-                    onGoToLogin={() =>
-                        setAuthPage("login")
-                    }
-                />
-            );
-
-        }
-
-        return (
-            <Login
-                onLogin={
-                    handleAuthentication
-                }
-                onGoToRegister={() =>
-                    setAuthPage("register")
-                }
-            />
+        return authPage === "register" ? (
+            <Register onRegistered={handleLogin} onGoToLogin={() => setAuthPage("login")} />
+        ) : (
+            <Login onLogin={handleLogin} onGoToRegister={() => setAuthPage("register")} />
         );
-
     }
 
+    // ---------- Signed in: pages depend on the role ----------
+    const isAdmin = user.role === "admin";
 
-    // ===============================
-    // Dashboard
-    // ===============================
+    const content =
+        page === "products" ? (
+            <Products isAdmin={isAdmin} />
+        ) : (
+            <Dashboard user={user} isAdmin={isAdmin} onNavigate={setPage} />
+        );
 
     return (
-
-        <div className="app">
-
-            <header className="header">
-
-                <h1>
-                    Inventory Management System
-                </h1>
-
-                <p>
-                    Welcome, {user.name}
-                </p>
-
-                <p>
-                    Role: {user.role}
-                </p>
-
-                <button
-                    onClick={handleLogout}
-                    className="logout-button"
-                >
-                    Logout
-                </button>
-
-            </header>
-
-
-            <main className="container">
-
-                <ProductForm
-                    onProductAdded={
-                        loadProducts
-                    }
-                />
-
-                <section className="products-section">
-
-                    {loading ? (
-
-                        <p>
-                            Loading products...
-                        </p>
-
-                    ) : (
-
-                        <ProductTable
-                            products={products}
-                            onDelete={
-                                handleDelete
-                            }
-                        />
-
-                    )}
-
-                </section>
-
-            </main>
-
-        </div>
+        <Layout user={user} page={page} onNavigate={setPage} onLogout={handleLogout}>
+            {content}
+        </Layout>
     );
-
 }
 
 export default App;
-

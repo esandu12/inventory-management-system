@@ -1,124 +1,104 @@
 import { useState } from "react";
-import { addProduct } from "../services/api";
+import { addProduct, updateProduct, errorMessage } from "../services/api";
 
-function ProductForm({ onProductAdded }) {
-    const [formData, setFormData] = useState({
-        name: "",
-        category: "",
-        price: "",
-        quantity: "",
-        minimum_stock: "",
-        supplier: "",
-    });
+const EMPTY = { name: "", category: "", price: "", quantity: "", minimum_stock: "", supplier: "" };
+
+// Used by Admins to add a new product or edit an existing one
+function ProductForm({ product, onSaved, onCancel }) {
+    const [formData, setFormData] = useState(
+        product
+            ? {
+                  name: product.name,
+                  category: product.category,
+                  price: product.price,
+                  quantity: product.quantity,
+                  minimum_stock: product.minimum_stock,
+                  supplier: product.supplier || "",
+              }
+            : EMPTY
+    );
+    const [error, setError] = useState("");
+    const [saving, setSaving] = useState(false);
 
     const handleChange = (event) => {
         const { name, value } = event.target;
-
-        setFormData({
-            ...formData,
-            [name]: value,
-        });
+        setFormData({ ...formData, [name]: value });
     };
 
     const handleSubmit = async (event) => {
         event.preventDefault();
+        setError("");
+        setSaving(true);
+
+        const payload = {
+            name: formData.name,
+            category: formData.category,
+            price: Number(formData.price),
+            quantity: Number(formData.quantity),
+            minimum_stock: Number(formData.minimum_stock || 5),
+            supplier: formData.supplier,
+        };
 
         try {
-            await addProduct({
-                name: formData.name,
-                category: formData.category,
-                price: Number(formData.price),
-                quantity: Number(formData.quantity),
-                minimum_stock: Number(formData.minimum_stock),
-                supplier: formData.supplier,
-            });
-
-            setFormData({
-                name: "",
-                category: "",
-                price: "",
-                quantity: "",
-                minimum_stock: "",
-                supplier: "",
-            });
-
-            alert("Product added successfully!");
-
-            onProductAdded();
-
-        } catch (error) {
-            console.error("Error adding product:", error);
-
-            alert(
-                error.response?.data?.message ||
-                "Failed to add product"
-            );
+            if (product) {
+                await updateProduct(product.id, payload);
+            } else {
+                await addProduct(payload);
+            }
+            onSaved(product ? "Product updated" : "Product added");
+        } catch (err) {
+            setError(errorMessage(err, "Failed to save product"));
+        } finally {
+            setSaving(false);
         }
     };
 
     return (
-        <form className="product-form" onSubmit={handleSubmit}>
-            <h2>Add Product</h2>
+        <form className="card form-card" onSubmit={handleSubmit}>
+            <div className="card-header">
+                <h2>{product ? `Edit product #${product.id}` : "Add product"}</h2>
+                <button type="button" className="link-button" onClick={onCancel}>
+                    Close
+                </button>
+            </div>
 
-            <input
-                type="text"
-                name="name"
-                placeholder="Product Name"
-                value={formData.name}
-                onChange={handleChange}
-                required
-            />
+            {error && <div className="alert alert-error">{error}</div>}
 
-            <input
-                type="text"
-                name="category"
-                placeholder="Category"
-                value={formData.category}
-                onChange={handleChange}
-                required
-            />
+            <div className="form-grid">
+                <label>
+                    Product name
+                    <input name="name" value={formData.name} onChange={handleChange} required />
+                </label>
+                <label>
+                    Category
+                    <input name="category" value={formData.category} onChange={handleChange} required />
+                </label>
+                <label>
+                    Price (Rs.)
+                    <input type="number" name="price" value={formData.price} onChange={handleChange} min="0" step="0.01" required />
+                </label>
+                <label>
+                    Quantity
+                    <input type="number" name="quantity" value={formData.quantity} onChange={handleChange} min="0" required />
+                </label>
+                <label>
+                    Minimum stock
+                    <input type="number" name="minimum_stock" value={formData.minimum_stock} onChange={handleChange} min="0" placeholder="5" />
+                </label>
+                <label>
+                    Supplier
+                    <input name="supplier" value={formData.supplier} onChange={handleChange} />
+                </label>
+            </div>
 
-            <input
-                type="number"
-                name="price"
-                placeholder="Price"
-                value={formData.price}
-                onChange={handleChange}
-                min="0"
-                required
-            />
-
-            <input
-                type="number"
-                name="quantity"
-                placeholder="Quantity"
-                value={formData.quantity}
-                onChange={handleChange}
-                min="0"
-                required
-            />
-
-            <input
-                type="number"
-                name="minimum_stock"
-                placeholder="Minimum Stock"
-                value={formData.minimum_stock}
-                onChange={handleChange}
-                min="0"
-                required
-            />
-
-            <input
-                type="text"
-                name="supplier"
-                placeholder="Supplier"
-                value={formData.supplier}
-                onChange={handleChange}
-            />
-
-            <button type="submit">
-                Add Product
-            </button>
+            <div className="form-actions">
+                <button type="submit" className="btn btn-primary" disabled={saving}>
+                    {saving ? "Saving..." : product ? "Save changes" : "Add product"}
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={onCancel}>
+                    Cancel
+                </button>
+            </div>
         </form>
     );
 }

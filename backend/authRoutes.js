@@ -19,6 +19,14 @@ router.post("/register", async (req, res) => {
             });
         }
 
+        // Only two account types are allowed: staff and admin
+        const accountRole = role || "staff";
+        if (!["staff", "admin"].includes(accountRole)) {
+            return res.status(400).json({
+                message: "Account type must be staff or admin"
+            });
+        }
+
         const [existingUsers] = await db.query(
             "SELECT id FROM users WHERE email = ?",
             [email]
@@ -35,7 +43,7 @@ router.post("/register", async (req, res) => {
         const [result] = await db.query(
             `INSERT INTO users (name, email, password, role)
              VALUES (?, ?, ?, ?)`,
-            [name, email, hashedPassword, role || "staff"]
+            [name, email, hashedPassword, accountRole]
         );
 
         return res.status(201).json({
